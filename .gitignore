@@ -1,0 +1,11 @@
+engine/PocketTTS.cpp/
+models/
+ort/
+ort.aar
+build-*/
+pocket-tts-src/
+voices/
+app/android/
+app/build/
+app/.dart_tool/
+*.keystore
