@@ -194,14 +194,26 @@ jobs:
           set -euo pipefail
           NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
           echo "NDK: $NDK"
+          # Give our engine its own, renamed ONNX Runtime (sherpa_onnx ships a different one).
+          sudo apt-get install -y -qq patchelf >/dev/null
+          cp ort/jni/arm64-v8a/libonnxruntime.so ort/libort_pocket.so
+          patchelf --set-soname libort_pocket.so ort/libort_pocket.so
           cmake -S engine/android -B build-android \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPTT_SRC="$PWD/engine/PocketTTS.cpp" -DORT_DIR="$PWD/ort"
+            -DPTT_SRC="$PWD/engine/PocketTTS.cpp" -DORT_DIR="$PWD/ort" \
+            -DORT_LIB="$PWD/ort/libort_pocket.so"
           cmake --build build-android -j"$(nproc)"
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded build-android/libpocket_tts.so
           ls -la build-android/libpocket_tts.so
+          # The engine must depend on OUR renamed runtime, not on "libonnxruntime.so"
+          READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$READELF" -d build-android/libpocket_tts.so | grep -E "NEEDED|SONAME"
+          "$READELF" -d build-android/libpocket_tts.so | grep -q "libort_pocket.so"
+          if "$READELF" -d build-android/libpocket_tts.so | grep -q "Shared library: \[libonnxruntime.so\]"; then
+            echo "engine still depends on libonnxruntime.so"; exit 1
+          fi
 
       - name: Assemble Android project
         run: |
@@ -209,9 +221,8 @@ jobs:
           bash scripts/apply_android_overlay.sh "$PWD"
           APP=app/android/app/src/main
           mkdir -p "$APP/jniLibs/arm64-v8a" "$APP/assets/models"
-          # Only our engine. libonnxruntime.so comes from the sherpa_onnx package (newer, API-compatible),
-          # so the whole app runs on ONE ONNX Runtime.
-          cp build-android/libpocket_tts.so "$APP/jniLibs/arm64-v8a/"
+          # Our engine + its private ONNX Runtime (renamed). sherpa_onnx brings its own libonnxruntime.so.
+          cp build-android/libpocket_tts.so ort/libort_pocket.so "$APP/jniLibs/arm64-v8a/"
           # only the files the int8 engine needs
           for f in flow_lm_main_int8.onnx flow_lm_flow_int8.onnx mimi_decoder_int8.onnx \
                    mimi_encoder.onnx text_conditioner.onnx tokenizer.model; do

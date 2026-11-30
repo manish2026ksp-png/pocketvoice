@@ -37,9 +37,13 @@ FetchContent_Declare(dr_libs
 FetchContent_MakeAvailable(dr_libs)
 
 # ONNX Runtime from the official Android AAR
+# ORT_LIB lets CI pass a renamed copy (libort_pocket.so) so our engine gets its OWN
+# ONNX Runtime and never collides with the one that ships inside sherpa_onnx.
+if(NOT ORT_LIB)
+  set(ORT_LIB ${ORT_DIR}/jni/${ANDROID_ABI}/libonnxruntime.so)
+endif()
 add_library(onnxruntime SHARED IMPORTED)
-set_target_properties(onnxruntime PROPERTIES
-  IMPORTED_LOCATION ${ORT_DIR}/jni/${ANDROID_ABI}/libonnxruntime.so)
+set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION ${ORT_LIB})
 
 add_library(pocket_tts SHARED ${PTT_SRC}/pocket_tts.cpp)
 target_compile_definitions(pocket_tts PRIVATE PTT_SHARED_LIB)
