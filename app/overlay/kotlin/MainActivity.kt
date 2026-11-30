@@ -12,7 +12,10 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import android.provider.MediaStore
 import io.flutter.plugin.common.MethodChannel
+import java.io.BufferedInputStream
 import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -38,6 +41,29 @@ class MainActivity : FlutterActivity() {
                                 main.post { result.success(n) }
                             } catch (e: Exception) {
                                 main.post { result.error("copy", e.message, null) }
+                            }
+                        }
+                    }
+                    "sha256" -> {
+                        val path = call.argument<String>("path")!!
+                        io.execute {
+                            try {
+                                val r = sha256(path)
+                                main.post { result.success(r) }
+                            } catch (e: Exception) {
+                                main.post { result.error("sha", e.message, null) }
+                            }
+                        }
+                    }
+                    "unzip" -> {
+                        val src = call.argument<String>("src")!!
+                        val dest = call.argument<String>("dest")!!
+                        io.execute {
+                            try {
+                                unzip(src, dest)
+                                main.post { result.success(null) }
+                            } catch (e: Exception) {
+                                main.post { result.error("unzip", e.message, null) }
                             }
                         }
                     }
@@ -108,6 +134,42 @@ class MainActivity : FlutterActivity() {
             copied++
         }
         return copied
+    }
+
+    private fun sha256(path: String): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        File(path).inputStream().use { input ->
+            val buf = ByteArray(1 shl 20)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    // Streaming unzip (works for ~100 MB archives without loading them into memory).
+    private fun unzip(src: String, dest: String) {
+        val root = File(dest).canonicalFile
+        root.mkdirs()
+        ZipInputStream(BufferedInputStream(File(src).inputStream(), 1 shl 20)).use { zin ->
+            var entry = zin.nextEntry
+            while (entry != null) {
+                val out = File(root, entry.name).canonicalFile
+                if (out.path != root.path && !out.path.startsWith(root.path + File.separator)) {
+                    throw SecurityException("bad zip entry: ${entry.name}")
+                }
+                if (entry.isDirectory) {
+                    out.mkdirs()
+                } else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zin.copyTo(it, 1 shl 20) }
+                }
+                zin.closeEntry()
+                entry = zin.nextEntry
+            }
+        }
     }
 
     // Saves a file to Downloads/PocketVoice (Android 10+), or the app's Music folder on older phones.

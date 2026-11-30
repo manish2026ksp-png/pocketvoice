@@ -22,9 +22,17 @@ Offline voice-cloning text-to-speech for Android. Everything runs on the phone: 
    - **smoke**: builds the engine on Linux, clones a test voice, synthesizes, and checks the audio is real. If this fails, nothing ships.
    - **android**: builds the native library with the NDK, builds the app, attaches `app-release.apk` to the GitHub Release.
 
+## Languages mode
+
+- Optional download (about 130 MB, once) of Kokoro-82M voices: Hindi, English (US/UK), Spanish, French, Italian, Portuguese (Brazil), Chinese. After that it works offline.
+- The workflow publishes the pack to a release called `lang-packs`. **The repo (or at least that release) must be public**, otherwise the app gets HTTP 404 when downloading.
+- Voice cloning stays English-only (Pocket TTS). Language voices are fixed voices, not clones.
+- The app uses `sherpa_onnx` 1.12.40 on purpose: 2.x removed the phonemizer that Hindi needs.
+- eSpeak NG (GPL-3.0) is part of that phonemizer. Before selling the app commercially, get a licence review.
+
 ## Known limits (read these)
 
-- **English only** in this model. Hindi/Hinglish are not supported by Pocket TTS today.
+- **Cloned voices are English only** (Pocket TTS). Other languages use Languages mode.
 - **APK is large** (roughly 230 MB): the models alone are about 200 MB. Installed, it also holds a copy of the models in app storage, so plan for about 450 MB of free space.
 - **Not yet run on a real phone.** The pipeline is checked by CI on Linux, but the Android build and on-device speed have not been measured. The first CI run may need fixes; send the failing log.
 - **Voice cloning consent:** the app asks for confirmation before recording. Keep that, and keep the "AI-generated" notice.

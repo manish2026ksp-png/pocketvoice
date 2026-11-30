@@ -13,6 +13,8 @@ dependencies:
   path: ^1.9.0
   path_provider: ^2.1.0
   record: ^6.0.0
+  # 1.12.x still bundles the phonemizer that Hindi needs; 2.x removed it.
+  sherpa_onnx: 1.12.40
 
 flutter:
   uses-material-design: true

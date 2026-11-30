@@ -123,6 +123,43 @@ jobs:
           print("OK")
           PY
 
+  # 2b) Multilingual voice pack (Kokoro, Apache-2.0) hosted as a release asset the app downloads on demand
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Cache pack
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: pack
+          key: pack-kokoro-v1
+      - name: Build language pack
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p pack work/k
+          curl -fL --retry 5 --retry-delay 5 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2" \
+            -o work/kokoro.tar.bz2
+          tar -xjf work/kokoro.tar.bz2 -C work/k --strip-components=1
+          ls -la work/k
+          test -f work/k/voices.bin && test -f work/k/tokens.txt && test -d work/k/espeak-ng-data
+          test -f work/k/model.int8.onnx || test -f work/k/model.onnx
+          (cd work/k && zip -qr ../../pack/lang-kokoro-v1.zip .)
+          (cd pack && sha256sum lang-kokoro-v1.zip > lang-kokoro-v1.zip.sha256)
+          ls -la pack
+      - name: Publish pack (stable release "lang-packs")
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lang-packs
+          name: Language packs
+          prerelease: true
+          body: Voice packs that the app downloads on demand. Do not delete this release.
+          files: |
+            pack/lang-kokoro-v1.zip
+            pack/lang-kokoro-v1.zip.sha256
+
   # 3) Android: native engine + Flutter app -> signed APK -> GitHub Release
   android:
     needs: [models, smoke]
@@ -172,7 +209,9 @@ jobs:
           bash scripts/apply_android_overlay.sh "$PWD"
           APP=app/android/app/src/main
           mkdir -p "$APP/jniLibs/arm64-v8a" "$APP/assets/models"
-          cp build-android/libpocket_tts.so ort/jni/arm64-v8a/libonnxruntime.so "$APP/jniLibs/arm64-v8a/"
+          # Only our engine. libonnxruntime.so comes from the sherpa_onnx package (newer, API-compatible),
+          # so the whole app runs on ONE ONNX Runtime.
+          cp build-android/libpocket_tts.so "$APP/jniLibs/arm64-v8a/"
           # only the files the int8 engine needs
           for f in flow_lm_main_int8.onnx flow_lm_flow_int8.onnx mimi_decoder_int8.onnx \
                    mimi_encoder.onnx text_conditioner.onnx tokenizer.model; do
@@ -194,9 +233,11 @@ jobs:
 
       - name: Build APK
         working-directory: app
+        env:
+          PACK_BASE_URL: https://github.com/${{ github.repository }}/releases/download/lang-packs
         run: |
           flutter pub get
-          flutter build apk --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 --dart-define=PACK_BASE_URL="$PACK_BASE_URL"
           ls -la build/app/outputs/flutter-apk/
 
       - uses: actions/upload-artifact@v4

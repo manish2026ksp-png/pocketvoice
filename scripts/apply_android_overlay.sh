@@ -19,10 +19,11 @@ python3 - "$MANIFEST" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
-perm = '<uses-permission android:name="android.permission.RECORD_AUDIO"/>'
-if perm not in s:
-    s = s.replace("<application", perm + "\n    <application", 1)
+for perm in ('<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+             '<uses-permission android:name="android.permission.INTERNET"/>'):
+    if perm not in s:
+        s = s.replace("<application", perm + "\n    <application", 1)
 open(p, "w", encoding="utf-8").write(s)
 PY
-grep -q RECORD_AUDIO "$MANIFEST"
+grep -q RECORD_AUDIO "$MANIFEST" && grep -q "permission.INTERNET" "$MANIFEST"
 echo "Overlay applied."
